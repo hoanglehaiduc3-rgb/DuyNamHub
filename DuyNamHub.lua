@@ -22561,6 +22561,16 @@ function S.findChestForAutofarm()
         if not model or not model.Parent then
             return
         end
+        -- A successful visit means this chest has been looted. Keep it out of
+        -- the scan cache briefly so a still-replicated model is not reopened.
+        Autofarm._openedChestSkipUntil = Autofarm._openedChestSkipUntil
+            or setmetatable({}, { __mode = "k" })
+        local openedUntil = Autofarm._openedChestSkipUntil[model]
+        if openedUntil and tick() < openedUntil then
+            return
+        elseif openedUntil then
+            Autofarm._openedChestSkipUntil[model] = nil
+        end
         Autofarm._chestVisitSkipUntil = Autofarm._chestVisitSkipUntil
             or setmetatable({}, { __mode = "k" })
         local missUntil = Autofarm._chestVisitSkipUntil[model]
@@ -22896,6 +22906,12 @@ function S.autofarmVisitChest(chest)
     local longSkip = tonumber(Autofarm.lockedChestSkipSeconds) or 180
     if ok then
         Autofarm.chestFailCount[chest] = nil
+        Autofarm._openedChestSkipUntil = Autofarm._openedChestSkipUntil
+            or setmetatable({}, { __mode = "k" })
+        local resolvedChest = (S.resolveDungeonChestModel and S.resolveDungeonChestModel(chest)) or chest
+        if resolvedChest then
+            Autofarm._openedChestSkipUntil[resolvedChest] = tick() + 180
+        end
     elseif lockedHit or S.isChestMarkedLocked(chest) or S.isChestPadlocked(chest) then
         -- Only a confirmed replicated lock or an explicit locked result enters
         -- the locked-chest blacklist. A generic open failure is not proof of a lock.
