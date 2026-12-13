@@ -1,14 +1,15 @@
 # DuyNamHub
 
-Drill to Earth's Core hub script, version 1.1.40.
+Drill to Earth's Core hub script, version 1.1.41.
 
 ## Download
 
 Use the `DuyNamHub.lua` file in this repository.
 
-## Changes in 1.1.40
+## Changes in 1.1.41
 
 - Read the replicated `Locked` attribute from the parent `ChestNode` before scanning or using the chest cache.
-- Add a chest to the locked blacklist only when the replicated lock or an explicit locked result confirms it is locked.
-- Do not blacklist a chest after a generic interaction failure.
+- Blacklist confirmed locked chests immediately.
+- After 12 individual unsuccessful open attempts, temporarily skip only that chest. A successful open resets its failure counter.
+- Generic failures do not cluster-skip nearby chests.
 - Show `DuyNamHub` as the hub name in the UI.

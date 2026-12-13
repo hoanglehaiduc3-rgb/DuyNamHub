@@ -40,7 +40,7 @@ end
 local MiyuGUI = {
     placeId = 74507545904779,
     game = "Drill to Earth's Core",
-    version = "1.1.40",
+    version = "1.1.41",
     obsidian = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/",
 }
 
@@ -1211,8 +1211,8 @@ local Autofarm = {
     lockedChestSkip = {},
     skipLockedChests = true, -- locked / unopenable chest: skip it and go to the next one
     lockedChestSkipSeconds = 180, -- how long a locked chest stays blacklisted
-    chestFailCount = {}, -- failed opens (no "locked" toast) per chest
-    chestMaxFails = 3, -- after this many failed visits (each visit already retries the hold 3x) treat the chest as locked
+    chestFailCount = {}, -- failed individual open attempts per chest
+    chestMaxFails = 12, -- after 12 unsuccessful open attempts, temporarily skip this chest
     lockedClusterRadius = 0, -- one locked chest => skip every chest within this many studs (0 = off)
     autoEquipBest = false, -- Pickaxe + Sword + Armor: better equip, equal/worse → sack
     oreUnderEnabled = false, -- Auto Ores
@@ -22465,6 +22465,10 @@ function S.autofarmVisitChest(chest)
     -- is not an open: the server only pays cores on InteractionService:Interact.
     local opened = false
     local lockedHit = false
+    local openFailureLimitHit = false
+    Autofarm.chestFailCount = Autofarm.chestFailCount or {}
+    local chestOpenFailures = tonumber(Autofarm.chestFailCount[chest]) or 0
+    local maxChestOpenFailures = math.max(1, math.floor(tonumber(Autofarm.chestMaxFails) or 12))
     local ignoreToasts = S.snapshotLockedToastLabels()
     local hadPreexistingLockToast = next(ignoreToasts) ~= nil
     S._activeChestIgnoreToasts = ignoreToasts
@@ -22510,6 +22514,12 @@ function S.autofarmVisitChest(chest)
             opened = true
                     break
                 end
+        chestOpenFailures += 1
+        Autofarm.chestFailCount[chest] = chestOpenFailures
+        if chestOpenFailures >= maxChestOpenFailures then
+            openFailureLimitHit = true
+            break
+        end
     end
 
     S._activeChestIgnoreToasts = nil
@@ -22545,9 +22555,13 @@ function S.autofarmVisitChest(chest)
         end
         S.markChestClusterLocked(chest, Autofarm.lockedClusterRadius)
     else
-        -- Keep a diagnostic count only; do not blacklist a chest just because
-        -- an interaction failed for an unknown reason.
-        Autofarm.chestFailCount[chest] = (Autofarm.chestFailCount[chest] or 0) + 1
+        -- Unknown failures get multiple individual attempts. After the configured
+        -- limit, temporarily skip only this chest; never cluster-skip its neighbors.
+        if openFailureLimitHit or chestOpenFailures >= maxChestOpenFailures then
+            skipFor = longSkip
+            Autofarm.chestFailCount[chest] = nil
+            pcall(S.hubLog, "Chest failed to open after " .. tostring(maxChestOpenFailures) .. " attempts - skipping")
+        end
     end
     if skipFor > 0 and Autofarm.skipLockedChests ~= false then
         -- Never shorten a lock that markChestLocked already set.
