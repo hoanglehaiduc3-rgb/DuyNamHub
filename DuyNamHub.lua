@@ -1,4 +1,3 @@
-Warning: fs was declared with const; use let for reassignable variables.
 --[[
     DuyNamHub — Drill to Earth's Core (place 74507545904779)
     v1.9 — TERRA farm/loot/esp/combat/drill on the MiyuGUI Obsidian UI.
