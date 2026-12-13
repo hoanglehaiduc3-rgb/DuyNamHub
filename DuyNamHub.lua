@@ -1,3 +1,4 @@
+Warning: fs was declared with const; use let for reassignable variables.
 --[[
     DuyNamHub — Drill to Earth's Core (place 74507545904779)
     v1.9 — TERRA farm/loot/esp/combat/drill on the MiyuGUI Obsidian UI.
@@ -18084,6 +18085,47 @@ function S.hasAutofarmLootInRange(range)
     return false
 end
 
+-- Stay at the completed area until delayed drops are collected or the wait expires.
+function S.autofarmFinishAreaLoot(maxWait, grace, quietFor)
+    if not Autofarm.enabled or (Loot.enabled ~= true and not S.isScrapFarmMode()) then
+        return 0
+    end
+
+    maxWait = math.clamp(tonumber(maxWait) or 12, 3, 20)
+    grace = math.clamp(tonumber(grace) or 3, 1, maxWait)
+    quietFor = math.clamp(tonumber(quietFor) or 1.5, 0.5, 5)
+
+    local startedAt = os.clock()
+    local quietSince = nil
+    local looted = 0
+    while Autofarm.enabled and os.clock() - startedAt < maxWait do
+        if S.autofarmVisitStale and S.autofarmVisitStale() then
+            break
+        end
+
+        local hasLoot = S.hasAutofarmLootInRange()
+        local hasScrap = S.isScrapGoldPhase() and S.hasScrapGoldLootNearby(400)
+        if hasScrap then
+            S.yankScrapGoldLootNearby(600)
+            quietSince = nil
+        elseif hasLoot then
+            looted += S.autofarmLootPass() or 0
+            quietSince = nil
+        else
+            quietSince = quietSince or os.clock()
+            if os.clock() - startedAt >= grace and os.clock() - quietSince >= quietFor then
+                break
+            end
+        end
+
+        if S.isAutofarmBagReadyToScrapProcess() then
+            S.scrapSmeltAndShredCycle()
+            break
+        end
+        task.wait(0.15)
+    end
+    return looted
+end
 function S.returnToAutofarmPocket()
     local dist = Autofarm.resumePocketDistance
     if dist == nil then
@@ -18815,24 +18857,11 @@ function S.autofarmVisitMine(mine)
         end
     end
 
-    -- One short loot sweep — do not re-dig or re-pin at the gate.
-    local linger = os.clock() + (S.isScrapGoldPhase() and 1.2 or 2)
-    while Autofarm.enabled and os.clock() < linger do
-        if S.autofarmVisitStale() then
-            return leave("stale", 90)
-        end
-        if S.isScrapGoldPhase() and S.hasScrapGoldLootNearby(400) then
-            S.yankScrapGoldLootNearby(600)
-        elseif S.hasAutofarmLootInRange() then
-            S.autofarmLootPass()
-            else
-                break
-            end
-        if S.isAutofarmBagReadyToScrapProcess() then
-            S.scrapSmeltAndShredCycle()
-                break
-            end
-        end
+    -- Wait for delayed drops and collect this area's loot before the next cruise target.
+    S.autofarmFinishAreaLoot(12, 3, 1.5)
+    if S.autofarmVisitStale() then
+        return leave("stale", 90)
+    end
 
     return leave("done", 90)
 end
