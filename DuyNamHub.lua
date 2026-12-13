@@ -40,7 +40,7 @@ end
 local MiyuGUI = {
     placeId = 74507545904779,
     game = "Drill to Earth's Core",
-    version = "1.1.41",
+    version = "1.1.40",
     obsidian = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/",
 }
 
