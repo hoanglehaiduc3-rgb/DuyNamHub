@@ -40,7 +40,7 @@ end
 local MiyuGUI = {
     placeId = 74507545904779,
     game = "Drill to Earth's Core",
-    version = "1.1.39",
+    version = "1.1.40",
     obsidian = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/",
 }
 
@@ -22530,38 +22530,33 @@ function S.autofarmVisitChest(chest)
 
     Autofarm.lockedChestSkip = Autofarm.lockedChestSkip or {}
     Autofarm.chestFailCount = Autofarm.chestFailCount or {}
-    local skipFor = ok and 25 or 4
-    if Autofarm.skipLockedChests ~= false then
-        local longSkip = tonumber(Autofarm.lockedChestSkipSeconds) or 180
-        if ok then
-            Autofarm.chestFailCount[chest] = nil
-        elseif lockedHit then
-            skipFor = longSkip
-            Autofarm.chestFailCount[chest] = nil
-            pcall(S.hubLog, "Chest locked - skipping to next")
-            if typeof(getgenv) == "function" and getgenv().MiyuGUI_DEBUG then
-                pcall(S.dumpChestDiag, chest)
-            end
-            S.markChestClusterLocked(chest, Autofarm.lockedClusterRadius)
-        else
-            -- Not opened and no "locked" message: don't retry forever.
-            local fails = (Autofarm.chestFailCount[chest] or 0) + 1
-            Autofarm.chestFailCount[chest] = fails
-            local maxFails = hadPreexistingLockToast and 1 or (tonumber(Autofarm.chestMaxFails) or 2)
-            if fails >= maxFails then
-                skipFor = longSkip
-                Autofarm.chestFailCount[chest] = nil
-                pcall(S.hubLog, "Chest won't open - skipping to next")
-                -- no confirmed lock toast: only skip this chest, not the whole cluster
-            end
+    local skipFor = 0
+    local longSkip = tonumber(Autofarm.lockedChestSkipSeconds) or 180
+    if ok then
+        Autofarm.chestFailCount[chest] = nil
+    elseif lockedHit or S.isChestMarkedLocked(chest) or S.isChestPadlocked(chest) then
+        -- Only a confirmed replicated lock or an explicit locked result enters
+        -- the locked-chest blacklist. A generic open failure is not proof of a lock.
+        skipFor = longSkip
+        Autofarm.chestFailCount[chest] = nil
+        pcall(S.hubLog, "Chest confirmed locked - skipping")
+        if typeof(getgenv) == "function" and getgenv().MiyuGUI_DEBUG then
+            pcall(S.dumpChestDiag, chest)
         end
+        S.markChestClusterLocked(chest, Autofarm.lockedClusterRadius)
+    else
+        -- Keep a diagnostic count only; do not blacklist a chest just because
+        -- an interaction failed for an unknown reason.
+        Autofarm.chestFailCount[chest] = (Autofarm.chestFailCount[chest] or 0) + 1
+    end
+    if skipFor > 0 and Autofarm.skipLockedChests ~= false then
         -- Never shorten a lock that markChestLocked already set.
         local existing = Autofarm.lockedChestSkip[chest]
         if existing and existing - tick() > skipFor then
             skipFor = existing - tick()
         end
+        Autofarm.lockedChestSkip[chest] = tick() + skipFor
     end
-    Autofarm.lockedChestSkip[chest] = tick() + skipFor
     if typeof(getgenv) == "function" and getgenv().MiyuGUI_DEBUG then
         pcall(function()
             print("[MiyuGUI chest]", chest:GetFullName(), "ok=", ok, "lockedHit=", lockedHit, "skipFor=", math.floor(skipFor), "cluster=", tostring(S._lastClusterCount), "room=", tostring(S._lastClusterRoom))
